@@ -2339,14 +2339,14 @@ unsafe extern "system" fn thread_event_target_callback<T: 'static>(
           // inside of the `event_handler` callback.
           let _ = RedrawWindow(Some(window), None, None, RDW_INTERNALPAINT);
         } else {
-          // This WM_PAINT handler will never be re-entrant because `flush_paint_messages`
-          // doesn't call WM_PAINT for the thread event target (i.e. this window).
-          assert!(flush_paint_messages(
-            None,
-            &subclass_input.event_loop_runner
-          ));
-          subclass_input.event_loop_runner.redraw_events_cleared();
-          process_control_flow(&subclass_input.event_loop_runner);
+          // flush_paint_messages returns false when called re-entrantly (runner already
+          // in redrawing state). The original assert! panics on that case; instead match
+          // the pattern used in public_window_callback's WM_PAINT handler — only do
+          // cleanup when we are the outermost flush call. Fixes tao#1140.
+          if flush_paint_messages(None, &subclass_input.event_loop_runner) {
+            subclass_input.event_loop_runner.redraw_events_cleared();
+            process_control_flow(&subclass_input.event_loop_runner);
+          }
         }
       }
 
